@@ -219,3 +219,38 @@ It is a **3-layer handoff** between **Hardware**, the **OS Kernel**, and **Uvico
 ### Q: What does `app.include_router(chat_router, prefix="/api/v1")` do to route URLs?
 - Just like `app.use("/api/v1", chatRouter)` in Express.js, `prefix="/api/v1"` prepends `/api/v1` to every route inside `chat_router`.
 - `@router.post("/chat")` moves to `/api/v1/chat`, and any test or client still calling the old `/chat` URL receives `404 Not Found`.
+
+---
+
+## 7. Configuration (`pydantic-settings`), Python Types, and LLM Routing
+
+### Q: Why put default values in `config.py` AND overrides in `.env`? What is the precedence order?
+- **`config.py` (committed):** Defines the typed schema and safe non-secret defaults so the app and `pytest` still boot even without a `.env` file. Never put API keys here.
+- **`.env` (gitignored):** Holds local secrets (`CLOUD_API_KEY`) and machine-specific overrides (`LLM_PROVIDER=cloud`).
+- **Precedence (`BaseSettings`):** **OS environment variable → `.env` file → Python default**. OS env vars win so production servers or one-off CLI commands can override `.env` cleanly without editing files.
+- **`SecretStr`:** Wraps secrets so accidental `print(settings)` or tracebacks display `SecretStr('**********')`; unwrap with `.get_secret_value()` only at the HTTP header boundary.
+
+### Q: What do `Literal[...]`, `|`, and `env_file_encoding="utf-8"` mean in `config.py`?
+- **`Literal["ollama", "cloud"]`:** Restricts a field to *only* those exact values (like TypeScript's `"ollama" | "cloud"`). Pydantic rejects typos at startup.
+- **`SecretStr | None = None`:** Python 3.10+ Union type operator ("or"), equivalent to TypeScript's `|`.
+- **`env_file_encoding="utf-8"`:** Explicitly maps disk bytes to UTF-8 characters so Windows doesn't fall back to legacy `cp1252`.
+
+### Q: Why did `uv run python -c "from jarvis.config import ..."` raise `ModuleNotFoundError` when `pytest` worked?
+- `pytest` reads `[tool.pytest.ini_options] pythonpath = ["src"]` and `uvicorn` uses `--app-dir src`, but plain `python -c` only searches `.` and `.venv/Lib/site-packages` (`sys.path`). Passing `PYTHONPATH=src` tells Python to search `src/` as well.
+
+### Q: Direct Provider APIs vs. Third-Party Aggregators (like OpenRouter) — and do LLMs "control your computer"?
+- **Direct APIs + Local Ollama** avoid adding a third-party middleman between your personal Jarvis data/files and the model provider, while keeping latency low and native features intact.
+- **LLMs don't touch your OS directly:** Even "Computer Use" models only return structured JSON intents; Jarvis's Python backend executes local tools/actions behind human-in-the-loop approval.
+
+### Q: Key `httpx.AsyncClient` & Ollama mechanics in `services/llm.py`
+- **`async with httpx.AsyncClient(timeout=60.0) as client:`** Creates the `client` variable for the indented block and guarantees its TCP/TLS sockets are closed cleanly on exit. `timeout=60.0` overrides `httpx`'s 5s default so local model loading doesn't time out.
+- **`"stream": False` (Ollama):** Ollama defaults to streaming NDJSON token lines; `"stream": False` returns one complete JSON object so `response.json()` works cleanly.
+- **`response.raise_for_status()`:** `httpx` does not throw on `4xx`/`5xx` automatically; this fails loudly with `HTTPStatusError` (e.g., `404` for a mismatched Ollama model tag) instead of crashing later with a `KeyError`.
+- **`.rstrip('/')` before adding `/chat/completions`:** Normalizes base URLs whether or not `.env` includes a trailing slash, preventing broken double-slash (`//`) paths.
+- **Why Ollama replied without running `ollama serve` manually:** On Windows, Ollama runs as a lightweight background tray daemon bound to `127.0.0.1:11434` and lazily loads the GGUF weights into VRAM/RAM on demand (check with `ollama ps`, unloads after ~5 min idle).
+
+### Q: Why use `httpx` instead of `asyncio`—how are they different? And what happens if you call an `async def` without `await` or `asyncio.run()`?
+- **`asyncio` vs. `httpx` are layers, not rivals:**
+  - **`asyncio`** is the **event-loop engine** (like Node.js's `libuv`). It schedules paused tasks and watches raw OS TCP sockets (`IOCP`/`epoll`), but it does **not** speak HTTP (headers, JSON, TLS/HTTPS, status codes).
+  - **`httpx`** is the **async HTTP client** (like `fetch()`/`axios` in Node.js) built *on top of* `asyncio`. When Uvicorn runs FastAPI, Uvicorn already boots the `asyncio` event loop—so `await client.post(...)` IS running on `asyncio` under the hood without you having to `import asyncio` in `llm.py`.
+- **Calling `generate_reply("Hi")` without `await` or `asyncio.run(...)`:** Does **not** execute the function body! It returns an unstarted `<coroutine object ...>` and triggers `RuntimeWarning: coroutine 'generate_reply' was never awaited`. Either `await` (inside an existing event loop like Uvicorn) or `asyncio.run(...)` (in a standalone script) is required to actually run it.
