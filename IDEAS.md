@@ -37,12 +37,33 @@
   2. **Personal Systematic Workflow:** Rule-based filtering + 3-tranche *averaging-up* (pyramiding on earnings + strength) + thesis-invalidation exit rules so winners compound and losers stay capped.
   3. **Institutional / Quant Pipeline (Standalone Lab or Jarvis Skill):** Historical NSE backtesting (bias-free, no look-ahead/survivorship traps), Quality + Momentum factor scoring, and automated Screener/filing ingestion inside Jarvis.
 
+### 5. Exhaustive Samsung Galaxy S25 Ultra Configuration & Tuning Guide (GitHub Repo)
+- **Date Logged:** 2026-11-29
+- **Concept:** Systematically map out and document every possible configuration on the Samsung Galaxy S25 Ultra—One UI settings, Display/Camera/Battery/Audio tuning, Good Lock modules, Modes & Routines, S Pen actions, Developer Options, and safe ADB/power-user tweaks—and publish it as a structured, searchable reference on GitHub.
+
+### 6. AI Code-Quality Auditor + Codebase Rulebook / Skill Generator (with Its Own Rating Layer)
+- **Date Logged:** 2026-12-01
+- **Origin:** The Opensphere notes modularization. One feature used on five screens had five separate, drifting copies. One refactor removed about 4,800 lines and fixed bugs once for every screen. A second look against react.dev then showed more to clean (big files, hand-made data loading, effects used to sync state). A lot of this code was AI-written, and the AI kept copying instead of reusing.
+- **Concept:** Use frontier models to audit a codebase feature by feature (duplicated components, the same logic in several places, files doing two jobs, state and effect anti-patterns, access rules that disagree), then generate a **repo-specific rulebook / agent skill** (CLAUDE.md rules, a Claude Code skill, lint rules) so AI coding agents and people stay inside the codebase's patterns from the first line, not after a refactor.
+- **Three parts:**
+  1. **Auditor:** map features to files, find duplication and drift, score each feature (reuse, file size and jobs, state and effects, consistency with official docs such as react.dev).
+  2. **Rulebook / skill generator:** turn findings into short, checkable rules with examples from the repo itself ("a new notes place passes settings to `NotesPanel`", "every backend notes path checks access with the shared helper"), plus lint rules where a rule can be checked by machine.
+  3. **Rating layer (the hard part):** prove the auditor and the rules are right, not just plausible.
+- **Rating layer ideas:**
+  - **History replay:** take merged PRs, run the auditor on the code before, and check whether it predicted the bugs later found by reviewers (the Codex review comments on the notes PRs are ready-made labels).
+  - **Seeded defects:** plant known duplication, stale-reply races and access holes; measure what the auditor catches (precision and recall).
+  - **A/B coding runs:** the same task done by an AI agent with and without the rulebook; compare review findings, duplicated lines and rule breaks.
+  - **Human agreement:** a small set of features rated by hand to calibrate the scores.
+- **Checkpoints:** treat each cleanup as a checkpoint, re-audit after it, and track the score over time (the notes work: checkpoint 1 = shared components; checkpoint 2 = file splits, reducers, data library).
+- **Start with:** the Opensphere frontend and backend (big, real, already has a before / after case study).
+- **Prior art to compare against:** ESLint, jscpd (copy-paste detection), SonarQube, CodeScene. The gap: they flag problems but do not learn the repo's own patterns, write rules an AI agent follows, or prove their own accuracy.
+
 ---
 
 ## Future Jarvis Ideas & Seeds
 
-### 1. Dogfooding This File into Jarvis's Memory
-- Once Jarvis has PostgreSQL + `pgvector` semantic memory and safe file-reading tools, ingest `IDEAS.md` and `RESOURCES.md` as initial personal knowledge so Jarvis knows our ongoing learning goals, references, and project backlog.
+### 1. Dogfooding This File & Imported AI Memory (`.md`) into Jarvis's Memory
+- Once Jarvis has PostgreSQL + `pgvector` semantic memory and safe file-reading tools, ingest `IDEAS.md`, `RESOURCES.md`, and exported personal memory `.md` files from other AI assistants (kept strictly gitignored in a local `data/` folder—never committed to Git!) as initial personal knowledge so Jarvis knows our preferences, background, learning goals, and project backlog.
 
 ### 2. Rebuilding Jarvis's Offline Neural Voice Pipeline from First Principles (No Wrapper Magic)
 - **Date Logged:** 2026-11-06
